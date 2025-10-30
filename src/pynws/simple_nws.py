@@ -239,13 +239,6 @@ class SimpleNWS(Nws):
     def extract_metar(obs: Dict[str, Any]) -> Optional[Metar.Metar]:
         """Return parsed metar if available."""
         metar_msg = obs.get("rawMessage")
-        if metar_msg:
-            try:
-                metar_obs = Metar.Metar(metar_msg)
-            except Metar.ParserError:
-                metar_obs = None
-        else:
-            metar_obs = None
         return metar_obs
 
     async def update_observation(
