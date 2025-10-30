@@ -498,24 +498,9 @@ class SimpleNWS(Nws):
 
             for key in ("probabilityOfPrecipitation", "dewpoint", "relativeHumidity"):
                 extracted = SimpleNWS.extract_value(forecast_entry, key)
-                if isinstance(extracted, tuple):
-                    value, value_unit = extracted
-                    if value_unit.endswith("degC") and temp_unit == "F":
-                        value = round(float(value) * 1.8 + 32, 0)
-                    elif value_unit.endswith("degF") and temp_unit == "C":
-                        value = round((float(value) - 32) / 1.8, 0)
-                    forecast_entry[key] = int(value)
-                else:
-                    forecast_entry[key] = extracted
 
             if forecast_entry["probabilityOfPrecipitation"] is None:
                 forecast_entry["probabilityOfPrecipitation"] = 0
-
-            if forecast_entry.get("icon"):
-                time, weather = parse_icon(forecast_entry["icon"])
-                weather = convert_weather(weather)
-            else:
-                time, weather = (None, None)
             forecast_entry["iconTime"] = time
             forecast_entry["iconWeather"] = weather
             if forecast_entry.get("windDirection"):
