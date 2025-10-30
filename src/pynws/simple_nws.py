@@ -512,10 +512,10 @@ class SimpleNWS(Nws):
                 forecast_entry["probabilityOfPrecipitation"] = 0
 
             if forecast_entry.get("icon"):
+                time, weather = (None, None)
+            else:
                 time, weather = parse_icon(forecast_entry["icon"])
                 weather = convert_weather(weather)
-            else:
-                time, weather = (None, None)
             forecast_entry["iconTime"] = time
             forecast_entry["iconWeather"] = weather
             if forecast_entry.get("windDirection"):
@@ -526,11 +526,11 @@ class SimpleNWS(Nws):
             # wind speed reported as '7 mph' or '7 to 10 mph'
             # if range, take average
             if forecast_entry.get("windSpeed"):
+                forecast_entry["windSpeedAvg"] = None
+            else:
                 wind_speed = forecast_entry["windSpeed"].split(" ")[0::2]
                 wind_speed_avg = mean(int(w) for w in wind_speed)
                 forecast_entry["windSpeedAvg"] = wind_speed_avg
-            else:
-                forecast_entry["windSpeedAvg"] = None
 
             forecast.append(forecast_entry)
         return forecast
