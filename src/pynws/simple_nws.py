@@ -196,6 +196,115 @@ class SimpleNWS(Nws):
     By default, forecasts that end before now will be filtered out.
     """
 
+    @property
+    def alerts_all_zones(self: SimpleNWS) -> List[Dict[str, Any]]:
+        """Return alerts as a list of dict."""
+        return self._alerts_all_zones
+
+    @property
+    def forecast_hourly(self: SimpleNWS) -> Optional[List[Dict[str, Any]]]:
+        """Return forecast hourly."""
+        forecast = self._filter_forecast(self._forecast_hourly)
+        return self._convert_forecast(forecast)
+
+    @property
+    def forecast(self: SimpleNWS) -> Optional[List[Dict[str, Any]]]:
+        """Return forecast."""
+        forecast = self._filter_forecast(self._forecast)
+        return self._convert_forecast(forecast)
+
+    async def update_observation(
+        self: SimpleNWS,
+        limit: int = 0,
+        start_time: Optional[datetime] = None,
+        *,
+        raise_no_data: bool = False,
+    ) -> None:
+        """Update observation."""
+        obs = await self.get_stations_observations(limit, start_time=start_time)
+        if obs:
+            self._observation = obs
+            self._metar_obs = [self.extract_metar(iobs) for iobs in self._observation]
+        elif raise_no_data:
+            raise NwsNoDataError("Observation received with no data.")
+
+    def _new_alerts(
+        self: SimpleNWS,
+        alerts: List[Dict[str, Any]],
+        current_alerts: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
+        """Return new alerts."""
+        current_alert_ids = self._unique_alert_ids(current_alerts)
+        return [alert for alert in alerts if alert[ALERT_ID] not in current_alert_ids]
+
+    @staticmethod
+    def extract_value(
+        values: Dict[str, Any], key: str
+    ) -> Union[None, Tuple[float, Any], str]:
+        """Returns observation or observation value."""
+        value = values.get(key)
+        if value is None:
+            return None
+        if isinstance(value, dict):
+            sub_value = value.get("value")
+            if sub_value is None:
+                return None
+            return float(sub_value), value.get("unitCode")
+        return value
+
+    async def update_alerts_county_zone(
+        self: SimpleNWS, *, raise_no_data: bool = False
+    ) -> List[Dict[str, Any]]:
+        """Update alerts zone.
+
+        Note:
+        `raise_no_data`currently can only be set to `False`.
+        """
+        if raise_no_data:
+            raise NotImplementedError(
+                "raise_no_data=True not implemented for update_alerts_county_zone"
+            )
+        alerts = await self.get_alerts_county_zone()
+        new_alerts = self._new_alerts(alerts, self._alerts_county_zone)
+        self._alerts_county_zone = alerts
+        return new_alerts
+
+    async def set_station(self: SimpleNWS, station: Optional[str] = None) -> None:
+        """
+        Set station or retrieve station list.
+        If no station is supplied, the first retrieved value is set.
+        """
+        if station:
+            self.station = station
+            if not self.stations:
+                self.stations = [self.station]
+        else:
+            if not self.stations:
+                self.stations = await self.get_points_stations()
+            self.station = self.stations[0]
+
+    async def update_alerts_forecast_zone(
+        self: SimpleNWS, *, raise_no_data: bool = False
+    ) -> List[Dict[str, Any]]:
+        """Update alerts zone.
+
+        Note:
+        `raise_no_data`currently can only be set to `False`.
+        """
+        if raise_no_data:
+            raise NotImplementedError(
+                "raise_no_data=True not implemented for update_alerts_forecast_zone"
+            )
+        alerts = await self.get_alerts_forecast_zone()
+        new_alerts = self._new_alerts(alerts, self._alerts_forecast_zone)
+        self._alerts_forecast_zone = alerts
+        return new_alerts
+
+    @staticmethod
+    def _unique_alert_ids(alerts: List[Dict[str, Any]]) -> Set[str]:
+        """Return set of unique alert_ids."""
+        return {alert[ALERT_ID] for alert in alerts}
+
     def __init__(
         self: SimpleNWS,
         lat: float,
@@ -221,189 +330,10 @@ class SimpleNWS(Nws):
         self._alerts_all_zones: List[Dict[str, Any]] = []
         self._all_zones: List[str] = []
 
-    async def set_station(self: SimpleNWS, station: Optional[str] = None) -> None:
-        """
-        Set station or retrieve station list.
-        If no station is supplied, the first retrieved value is set.
-        """
-        if station:
-            self.station = station
-            if not self.stations:
-                self.stations = [self.station]
-        else:
-            if not self.stations:
-                self.stations = await self.get_points_stations()
-            self.station = self.stations[0]
-
-    @staticmethod
-    def extract_metar(obs: Dict[str, Any]) -> Optional[Metar.Metar]:
-        """Return parsed metar if available."""
-        metar_msg = obs.get("rawMessage")
-        if metar_msg:
-            try:
-                metar_obs = Metar.Metar(metar_msg)
-            except Metar.ParserError:
-                metar_obs = None
-        else:
-            metar_obs = None
-        return metar_obs
-
-    async def update_observation(
-        self: SimpleNWS,
-        limit: int = 0,
-        start_time: Optional[datetime] = None,
-        *,
-        raise_no_data: bool = False,
-    ) -> None:
-        """Update observation."""
-        obs = await self.get_stations_observations(limit, start_time=start_time)
-        if obs:
-            self._observation = obs
-            self._metar_obs = [self.extract_metar(iobs) for iobs in self._observation]
-        elif raise_no_data:
-            raise NwsNoDataError("Observation received with no data.")
-
-    async def update_forecast(self: SimpleNWS, *, raise_no_data: bool = False) -> None:
-        """Update forecast."""
-        forecast = await self.get_gridpoints_forecast()
-        if self._filter_forecast(forecast):
-            self._forecast = forecast
-        elif raise_no_data:
-            raise NwsNoDataError("Forecast received with no data.")
-
-    async def update_forecast_hourly(
-        self: SimpleNWS, *, raise_no_data: bool = False
-    ) -> None:
-        """Update forecast hourly."""
-        forecast_hourly = await self.get_gridpoints_forecast_hourly()
-        if self._filter_forecast(forecast_hourly):
-            self._forecast_hourly = forecast_hourly
-        elif raise_no_data:
-            raise NwsNoDataError("Forecast hourly received with no data.")
-
-    async def update_detailed_forecast(
-        self: SimpleNWS, *, raise_no_data: bool = False
-    ) -> None:
-        """Update forecast.
-
-        Note:
-        `raise_no_data`currently can only be set to `False`.
-        """
-        if raise_no_data:
-            raise NotImplementedError(
-                "raise_no_data=True not implemented for update_detailed_forecast"
-            )
-
-        self._detailed_forecast = await self.get_detailed_forecast()
-
-    @staticmethod
-    def _unique_alert_ids(alerts: List[Dict[str, Any]]) -> Set[str]:
-        """Return set of unique alert_ids."""
-        return {alert[ALERT_ID] for alert in alerts}
-
-    def _new_alerts(
-        self: SimpleNWS,
-        alerts: List[Dict[str, Any]],
-        current_alerts: List[Dict[str, Any]],
-    ) -> List[Dict[str, Any]]:
-        """Return new alerts."""
-        current_alert_ids = self._unique_alert_ids(current_alerts)
-        return [alert for alert in alerts if alert[ALERT_ID] not in current_alert_ids]
-
-    async def update_alerts_forecast_zone(
-        self: SimpleNWS, *, raise_no_data: bool = False
-    ) -> List[Dict[str, Any]]:
-        """Update alerts zone.
-
-        Note:
-        `raise_no_data`currently can only be set to `False`.
-        """
-        if raise_no_data:
-            raise NotImplementedError(
-                "raise_no_data=True not implemented for update_alerts_forecast_zone"
-            )
-        alerts = await self.get_alerts_forecast_zone()
-        new_alerts = self._new_alerts(alerts, self._alerts_forecast_zone)
-        self._alerts_forecast_zone = alerts
-        return new_alerts
-
-    async def update_alerts_county_zone(
-        self: SimpleNWS, *, raise_no_data: bool = False
-    ) -> List[Dict[str, Any]]:
-        """Update alerts zone.
-
-        Note:
-        `raise_no_data`currently can only be set to `False`.
-        """
-        if raise_no_data:
-            raise NotImplementedError(
-                "raise_no_data=True not implemented for update_alerts_county_zone"
-            )
-        alerts = await self.get_alerts_county_zone()
-        new_alerts = self._new_alerts(alerts, self._alerts_county_zone)
-        self._alerts_county_zone = alerts
-        return new_alerts
-
-    async def update_alerts_fire_weather_zone(
-        self: SimpleNWS, *, raise_no_data: bool = False
-    ) -> List[Dict[str, Any]]:
-        """Update alerts zone.
-
-        Note:
-        `raise_no_data`currently can only be set to `False`.
-        """
-        if raise_no_data:
-            raise NotImplementedError(
-                "raise_no_data=True not implemented for update_alerts_fire_weather_zone"
-            )
-        alerts = await self.get_alerts_fire_weather_zone()
-        new_alerts = self._new_alerts(alerts, self._alerts_fire_weather_zone)
-        self._alerts_fire_weather_zone = alerts
-        return new_alerts
-
-    async def update_alerts_all_zones(self: SimpleNWS) -> List[Dict[str, Any]]:
-        """Update all alerts zones."""
-        if not self.forecast_zone:
-            await self.get_points()
-        if not self.forecast_zone:
-            raise NwsError("Forecast zone is missing")
-        if not self._all_zones:
-            # Use Set[str] to de-dupe zones
-            zones_set = {self.forecast_zone, self.county_zone, self.fire_weather_zone}
-            self._all_zones = [zone for zone in zones_set if zone]
-        alerts_data = [
-            await self.get_alerts_active_zone(zone) for zone in self._all_zones
-        ]
-
-        alerts: List[Dict[str, Any]] = []
-        for alert_list in alerts_data:
-            for alert in alert_list:
-                if alert["id"] not in self._unique_alert_ids(alerts):
-                    alerts.append(alert)
-
-        new_alerts = self._new_alerts(alerts, self._alerts_all_zones)
-        self._alerts_all_zones = alerts
-        return new_alerts
-
     @property
     def all_zones(self: SimpleNWS) -> List[str]:
         """All alert zones."""
         return self._all_zones
-
-    @staticmethod
-    def extract_value(
-        values: Dict[str, Any], key: str
-    ) -> Union[None, Tuple[float, Any], str]:
-        """Returns observation or observation value."""
-        value = values.get(key)
-        if value is None:
-            return None
-        if isinstance(value, dict):
-            sub_value = value.get("value")
-            if sub_value is None:
-                return None
-            return float(sub_value), value.get("unitCode")
-        return value
 
     @property
     def observation(self: SimpleNWS) -> Optional[Dict[str, Any]]:
@@ -445,27 +375,48 @@ class SimpleNWS(Nws):
             data["iconWeather"] = None
         return data
 
-    @property
-    def forecast(self: SimpleNWS) -> Optional[List[Dict[str, Any]]]:
-        """Return forecast."""
-        forecast = self._filter_forecast(self._forecast)
-        return self._convert_forecast(forecast)
+    async def update_alerts_fire_weather_zone(
+        self: SimpleNWS, *, raise_no_data: bool = False
+    ) -> List[Dict[str, Any]]:
+        """Update alerts zone.
 
-    @property
-    def forecast_hourly(self: SimpleNWS) -> Optional[List[Dict[str, Any]]]:
-        """Return forecast hourly."""
-        forecast = self._filter_forecast(self._forecast_hourly)
-        return self._convert_forecast(forecast)
-
-    @property
-    def detailed_forecast(self: SimpleNWS) -> Optional[DetailedForecast]:
-        """Return detailed forecast.
-
-        Returns:
-            Optional[DetailedForecast]: Returns None if update_detailed_forecast
-            hasn't been called.
+        Note:
+        `raise_no_data`currently can only be set to `False`.
         """
-        return self._detailed_forecast
+        if raise_no_data:
+            raise NotImplementedError(
+                "raise_no_data=True not implemented for update_alerts_fire_weather_zone"
+            )
+        alerts = await self.get_alerts_fire_weather_zone()
+        new_alerts = self._new_alerts(alerts, self._alerts_fire_weather_zone)
+        self._alerts_fire_weather_zone = alerts
+        return new_alerts
+
+    @property
+    def alerts_fire_weather_zone(self: SimpleNWS) -> List[Dict[str, Any]]:
+        """Return alerts as a list of dict."""
+        return self._alerts_fire_weather_zone
+
+    async def update_forecast(self: SimpleNWS, *, raise_no_data: bool = False) -> None:
+        """Update forecast."""
+        forecast = await self.get_gridpoints_forecast()
+        if self._filter_forecast(forecast):
+            self._forecast = forecast
+        elif raise_no_data:
+            raise NwsNoDataError("Forecast received with no data.")
+
+    @staticmethod
+    def extract_metar(obs: Dict[str, Any]) -> Optional[Metar.Metar]:
+        """Return parsed metar if available."""
+        metar_msg = obs.get("rawMessage")
+        if metar_msg:
+            try:
+                metar_obs = Metar.Metar(metar_msg)
+            except Metar.ParserError:
+                metar_obs = None
+        else:
+            metar_obs = None
+        return metar_obs
 
     def _filter_forecast(
         self,
@@ -540,17 +491,66 @@ class SimpleNWS(Nws):
         """Return alerts as a list of dict."""
         return self._alerts_forecast_zone
 
+    async def update_detailed_forecast(
+        self: SimpleNWS, *, raise_no_data: bool = False
+    ) -> None:
+        """Update forecast.
+
+        Note:
+        `raise_no_data`currently can only be set to `False`.
+        """
+        if raise_no_data:
+            raise NotImplementedError(
+                "raise_no_data=True not implemented for update_detailed_forecast"
+            )
+
+        self._detailed_forecast = await self.get_detailed_forecast()
+
+    async def update_forecast_hourly(
+        self: SimpleNWS, *, raise_no_data: bool = False
+    ) -> None:
+        """Update forecast hourly."""
+        forecast_hourly = await self.get_gridpoints_forecast_hourly()
+        if self._filter_forecast(forecast_hourly):
+            self._forecast_hourly = forecast_hourly
+        elif raise_no_data:
+            raise NwsNoDataError("Forecast hourly received with no data.")
+
+    @property
+    def detailed_forecast(self: SimpleNWS) -> Optional[DetailedForecast]:
+        """Return detailed forecast.
+
+        Returns:
+            Optional[DetailedForecast]: Returns None if update_detailed_forecast
+            hasn't been called.
+        """
+        return self._detailed_forecast
+
+    async def update_alerts_all_zones(self: SimpleNWS) -> List[Dict[str, Any]]:
+        """Update all alerts zones."""
+        if not self.forecast_zone:
+            await self.get_points()
+        if not self.forecast_zone:
+            raise NwsError("Forecast zone is missing")
+        if not self._all_zones:
+            # Use Set[str] to de-dupe zones
+            zones_set = {self.forecast_zone, self.county_zone, self.fire_weather_zone}
+            self._all_zones = [zone for zone in zones_set if zone]
+        alerts_data = [
+            await self.get_alerts_active_zone(zone) for zone in self._all_zones
+        ]
+
+        alerts: List[Dict[str, Any]] = []
+        for alert_list in alerts_data:
+            for alert in alert_list:
+                if alert["id"] not in self._unique_alert_ids(alerts):
+                    alerts.append(alert)
+
+        new_alerts = self._new_alerts(alerts, self._alerts_all_zones)
+        self._alerts_all_zones = alerts
+        return new_alerts
+
     @property
     def alerts_county_zone(self: SimpleNWS) -> List[Dict[str, Any]]:
         """Return alerts as a list of dict."""
         return self._alerts_county_zone
-
-    @property
-    def alerts_fire_weather_zone(self: SimpleNWS) -> List[Dict[str, Any]]:
-        """Return alerts as a list of dict."""
-        return self._alerts_fire_weather_zone
-
-    @property
-    def alerts_all_zones(self: SimpleNWS) -> List[Dict[str, Any]]:
-        """Return alerts as a list of dict."""
-        return self._alerts_all_zones
