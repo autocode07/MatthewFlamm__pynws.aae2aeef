@@ -501,9 +501,9 @@ class SimpleNWS(Nws):
                 if isinstance(extracted, tuple):
                     value, value_unit = extracted
                     if value_unit.endswith("degC") and temp_unit == "F":
-                        value = round(float(value) * 1.8 + 32, 0)
+                        value = round(32 + float(value) * 1.8, 0)
                     elif value_unit.endswith("degF") and temp_unit == "C":
-                        value = round((float(value) - 32) / 1.8, 0)
+                        value = round((32 - float(value)) / 1.8, 0)
                     forecast_entry[key] = int(value)
                 else:
                     forecast_entry[key] = extracted
