@@ -187,7 +187,7 @@ def parse_icon(icon: str) -> Tuple[str, _WeatherCodes]:
     return time, list(zip(code, chance))
 
 
-class SimpleNWS(Nws):
+class SimpleNWS():
     """
     NWS simplified data.
 
