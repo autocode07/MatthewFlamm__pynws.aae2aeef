@@ -281,21 +281,6 @@ class SimpleNWS(Nws):
         elif raise_no_data:
             raise NwsNoDataError("Forecast hourly received with no data.")
 
-    async def update_detailed_forecast(
-        self: SimpleNWS, *, raise_no_data: bool = False
-    ) -> None:
-        """Update forecast.
-
-        Note:
-        `raise_no_data`currently can only be set to `False`.
-        """
-        if raise_no_data:
-            raise NotImplementedError(
-                "raise_no_data=True not implemented for update_detailed_forecast"
-            )
-
-        self._detailed_forecast = await self.get_detailed_forecast()
-
     @staticmethod
     def _unique_alert_ids(alerts: List[Dict[str, Any]]) -> Set[str]:
         """Return set of unique alert_ids."""
@@ -406,46 +391,6 @@ class SimpleNWS(Nws):
         return value
 
     @property
-    def observation(self: SimpleNWS) -> Optional[Dict[str, Any]]:
-        """Observation dict"""
-
-        if self._observation is None or self._observation == []:
-            return None
-
-        data: Dict[str, Any] = {}
-        for obs, metar_param in OBSERVATIONS.items():
-            obs_list = [self.extract_value(o, obs) for o in self._observation]
-            obs_item = next(iter([o for o in obs_list if o]), None)
-            if isinstance(obs_item, tuple):
-                data[obs] = convert_unit(obs_item[1], obs_item[0])
-            else:
-                data[obs] = obs_item
-
-            if (
-                data[obs] is None
-                and metar_param is not None
-                and self._metar_obs is not None
-                and self._metar_obs[0] is not None
-            ):
-                met_prop = getattr(self._metar_obs[0], metar_param.attr)
-                if met_prop:
-                    if metar_param.units:
-                        data[obs] = met_prop.value(units=metar_param.units)
-                    else:
-                        data[obs] = met_prop.value()
-                    if metar_param.multiplier is not None:
-                        data[obs] = data[obs] * metar_param.multiplier
-
-        if data.get("icon"):
-            time, weather = parse_icon(data["icon"])
-            data["iconTime"] = time
-            data["iconWeather"] = convert_weather(weather)
-        else:
-            data["iconTime"] = None
-            data["iconWeather"] = None
-        return data
-
-    @property
     def forecast(self: SimpleNWS) -> Optional[List[Dict[str, Any]]]:
         """Return forecast."""
         forecast = self._filter_forecast(self._forecast)
@@ -539,11 +484,6 @@ class SimpleNWS(Nws):
     def alerts_forecast_zone(self: SimpleNWS) -> List[Dict[str, Any]]:
         """Return alerts as a list of dict."""
         return self._alerts_forecast_zone
-
-    @property
-    def alerts_county_zone(self: SimpleNWS) -> List[Dict[str, Any]]:
-        """Return alerts as a list of dict."""
-        return self._alerts_county_zone
 
     @property
     def alerts_fire_weather_zone(self: SimpleNWS) -> List[Dict[str, Any]]:
