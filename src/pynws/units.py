@@ -16,12 +16,9 @@ UNIT_CONVERSION = {
 }
 
 
-def get_converter(unit_code: str) -> Callable[[float], float]:
+def get_converter(unit_code: str) ->Callable[[float], float]:
     """Get method to convert value with unit code to preferred unit."""
-    converter = UNIT_CONVERSION.get(unit_code.split(":")[-1])
-    if not converter:
-        raise ValueError(f"unit code: '{unit_code}' not recognized.")
-    return converter
+    return UNIT_CONVERSION[unit_code]
 
 
 def convert_unit(unit_code: str, value: float) -> float:
