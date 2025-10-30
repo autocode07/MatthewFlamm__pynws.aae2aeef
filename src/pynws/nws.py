@@ -154,22 +154,6 @@ class Nws:
         alerts = await raw_alerts_active_zone(zone, self.session, self.userid)
         return [alert["properties"] for alert in alerts["features"]]
 
-    async def get_alerts_forecast_zone(self: Nws) -> List[Dict[str, Any]]:
-        """Returns alerts dict for forecast zone."""
-        if self.forecast_zone is None:
-            await self.get_points()
-        if self.forecast_zone is None:
-            raise NwsError("Error retrieving points")
-        return await self.get_alerts_active_zone(self.forecast_zone)
-
-    async def get_alerts_county_zone(self: Nws) -> List[Dict[str, Any]]:
-        """Returns alerts dict for county zone."""
-        if self.county_zone is None:
-            await self.get_points()
-        if self.county_zone is None:
-            raise NwsError("Error retrieving points")
-        return await self.get_alerts_active_zone(self.county_zone)
-
     async def get_alerts_fire_weather_zone(self: Nws) -> List[Dict[str, Any]]:
         """Returns alerts dict for fire weather zone."""
         if self.fire_weather_zone is None:
