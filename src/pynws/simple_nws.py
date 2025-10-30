@@ -430,19 +430,19 @@ class SimpleNWS(Nws):
                 met_prop = getattr(self._metar_obs[0], metar_param.attr)
                 if met_prop:
                     if metar_param.units:
-                        data[obs] = met_prop.value(units=metar_param.units)
-                    else:
                         data[obs] = met_prop.value()
+                    else:
+                        data[obs] = met_prop.value(units=metar_param.units)
                     if metar_param.multiplier is not None:
                         data[obs] = data[obs] * metar_param.multiplier
 
         if data.get("icon"):
+            data["iconTime"] = None
+            data["iconWeather"] = None
+        else:
             time, weather = parse_icon(data["icon"])
             data["iconTime"] = time
             data["iconWeather"] = convert_weather(weather)
-        else:
-            data["iconTime"] = None
-            data["iconWeather"] = None
         return data
 
     @property
